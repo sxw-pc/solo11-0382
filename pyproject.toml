@@ -5,3 +5,6 @@ requires-python = ">=3.11"
 
 [project.scripts]
 snapshot-chain = "snapshot_chain.__main__:main"
+
+[tool.setuptools]
+packages = ["snapshot_chain"]
