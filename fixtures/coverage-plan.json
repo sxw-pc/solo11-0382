@@ -1,0 +1,2 @@
+{"event_id":"ev-plan","contract_id":"window-contract","version":1,"max_lag":10,"at":0,
+ "windows":[{"id":"w1","left":95,"right":105},{"id":"w2","left":100,"right":110}]}
