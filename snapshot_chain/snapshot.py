@@ -22,6 +22,8 @@ def accept(con,p):
     if parent:
         chain,error=ancestors(con,parent)
         if error: return {'status':'rejected','reason':error}
+        if any(node['state']!='active' for node in chain):
+            return {'status':'rejected','reason':'deleted_ancestor'}
         if p['generation']!=chain[0]['generation']+1:
             return {'status':'rejected','reason':'generation_gap'}
         if p['captured_at']<chain[0]['captured_at']:

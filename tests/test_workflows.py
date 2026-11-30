@@ -90,3 +90,8 @@ class WorkflowTests(unittest.TestCase):
         run(self.db,'restore',dict(event_id='restore-event',id='restore-job',version=1,snapshot_id='s0',at=11))
         candidate['event_id']='after'
         self.assertEqual(run(self.db,'snapshot',candidate)['status'],'accepted')
+    def test_deleted_parent_cannot_accept_new_incremental(self):
+        self.root_event()
+        self.assertEqual(run(self.db,'delete',dict(event_id='delete',id='d',version=1,snapshot_id='s0',at=20))['status'],'deleted')
+        child=dict(event_id='child',id='child',version=1,parent='s0',generation=1,checksum='h1',captured_at=21)
+        self.assertEqual(run(self.db,'snapshot',child)['reason'],'deleted_ancestor')
