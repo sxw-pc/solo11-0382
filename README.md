@@ -16,5 +16,24 @@ python -m unittest discover -s tests -v
 `restore` 会沿祖先链检查缺口、删除状态、采集时间及校验摘要。
 真实集群、CSI 驱动和外部云服务均不在首版范围。
 
-后续可扩展：跨区域成本、密钥失效预警、格式转换、租户迁出、
-多卷一致性点、异地副本差异验证、读取配额、灾备演练证据归档。
+## 跨地域灾备演练
+
+```bash
+python -m snapshot_chain regional-plan --fixture fixtures/regional-plan.json --db demo.sqlite
+python -m snapshot_chain copy-receipt --fixture fixtures/regional-receipt.json --db demo.sqlite
+python -m snapshot_chain regional-restore --fixture fixtures/regional-restore.json --db demo.sqlite
+```
+
+`regional-plan` 以两个目标快照祖先链的并集为传输对象，共用祖先只记一次。
+来源副本须与节点的身份、代际、采集时间和校验摘要一致；来源地域的启动费
+只收一次，通道按对象串行累加，地域之间并行，总就绪时间取最晚通道结束。
+计划返回非支配的 `(cost, ready_at)` 分配集合，`selection` 可指定其中一份
+（也可用 `deadline` 选最省钱的按时方案，或用 `cost_budget` 选最快方案）。
+
+`copy-receipt` 一次兑现一个对象：必须来自计划分配的来源地域、时间窗不重叠
+且不短于传输时长，摘要与计划来源一致才登记为已复制。失败回执不会释放保护。
+全部祖先齐备后 `regional-restore` 才返回 `ready`，并在同一事务登记活动克隆
+引用；在此之前源对象删除会被 `regional_plan:<id>` 阻断。
+
+后续可扩展：密钥失效预警、格式转换、租户迁出、多卷一致性点、
+异地副本差异验证、读取配额、灾备演练证据归档。

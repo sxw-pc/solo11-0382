@@ -20,6 +20,21 @@ CREATE TABLE IF NOT EXISTS decisions(id INTEGER PRIMARY KEY, object_id TEXT NOT 
  surface TEXT NOT NULL, result TEXT NOT NULL, evidence TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS delete_intents(id TEXT PRIMARY KEY, snapshot_id TEXT NOT NULL,
  observed_refs INTEGER NOT NULL, status TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS regional_plans(id TEXT PRIMARY KEY, version INTEGER NOT NULL,
+ destination TEXT NOT NULL, targets TEXT NOT NULL, objects TEXT NOT NULL,
+ options TEXT NOT NULL, selected TEXT NOT NULL, status TEXT NOT NULL, evidence TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS plan_sources(plan_id TEXT NOT NULL, snapshot_id TEXT NOT NULL,
+ region TEXT NOT NULL, generation INTEGER NOT NULL, checksum TEXT NOT NULL, captured_at INTEGER,
+ cost INTEGER NOT NULL, duration INTEGER NOT NULL, startup_cost INTEGER NOT NULL,
+ PRIMARY KEY(plan_id,snapshot_id,region));
+CREATE TABLE IF NOT EXISTS regional_protections(plan_id TEXT NOT NULL, snapshot_id TEXT NOT NULL,
+ active INTEGER NOT NULL, PRIMARY KEY(plan_id,snapshot_id));
+CREATE TABLE IF NOT EXISTS copy_receipts(id TEXT PRIMARY KEY, plan_id TEXT NOT NULL,
+ snapshot_id TEXT NOT NULL, region TEXT NOT NULL, start_at INTEGER NOT NULL, end_at INTEGER NOT NULL,
+ checksum TEXT NOT NULL, status TEXT NOT NULL, evidence TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS replicated_objects(plan_id TEXT NOT NULL, destination TEXT NOT NULL,
+ snapshot_id TEXT NOT NULL, checksum TEXT NOT NULL, captured_at INTEGER NOT NULL,
+ region TEXT NOT NULL, receipt_id TEXT NOT NULL, PRIMARY KEY(plan_id,snapshot_id));
 """
 
 @contextmanager

@@ -1,0 +1,1 @@
+{"checksum": "abc", "end_at": 1, "event_id": "ev-copy-root", "id": "copy-root-1", "plan_id": "drill-1", "region": "fast", "snapshot_id": "root", "start_at": 0, "version": 1}

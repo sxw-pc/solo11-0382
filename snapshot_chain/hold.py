@@ -1,5 +1,6 @@
 from .store import row,rows,decision
 from .snapshot import ancestors,descendants
+from .regional import blockers as regional_blockers
 
 def apply(con,p):
     node=row(con,'SELECT * FROM snapshots WHERE id=?',(p['snapshot_id'],))
@@ -36,6 +37,8 @@ def blockers(con,snapshot_id,at):
         clone_chain,clone_error=ancestors(con,clone['snapshot_id'])
         if not clone_error and snapshot_id in {x['id'] for x in clone_chain}:
             blockers.append('clone:'+clone['id'])
+    for plan_id in regional_blockers(con,snapshot_id):
+        blockers.append(plan_id)
     return blockers
 
 def reference_count(con,snapshot_id):
