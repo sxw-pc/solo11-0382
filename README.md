@@ -18,3 +18,11 @@ python -m unittest discover -s tests -v
 
 后续可扩展：跨区域成本、密钥失效预警、格式转换、租户迁出、
 多卷一致性点、异地副本差异验证、读取配额、灾备演练证据归档。
+
+## Independent physical provider primitives
+
+snapshot_chain.provider provides a separate SQLite-backed Provider with real immutable blob bytes, copy effects, deletion jobs, advisory cancellation requests, terminal worker receipts, and live reads. A delete job always names one immutable blob identity. A cancelled terminal job never executes later, but a mere cancel_requested flag is not a terminal cancellation. Provider effects commit independently of controller database transactions. bind_snapshot can register a logical snapshot checksum against current real bytes.
+
+These are low-level operations, not a physical-hold controller. Existing hold/policy/delete commands retain their original logical metadata contract; they do not claim to cancel physical work or protect provider bytes. No cross-database freeze admission, copy handoff, protected-child admission, or reference orchestration is implemented. Tests use independent temporary controller/provider files and deliberately exercise native interleavings without supplying a freeze coordinator.
+
+Run python -B -m unittest discover -s tests -v to validate both the original workflows and these primitives. No provider database, payload export, execution log or reference solution is stored in this source tree.
