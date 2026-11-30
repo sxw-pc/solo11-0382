@@ -4,3 +4,10 @@ __pycache__/
 .pytest_cache/
 build/
 *.egg-info/
+.venv/
+venv/
+node_modules/
+.coverage
+.benchmarks/
+.env
+dist/
