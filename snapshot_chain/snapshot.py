@@ -14,6 +14,10 @@ def ancestors(con,snapshot_id):
 def accept(con,p):
     current=row(con,'SELECT * FROM snapshots WHERE id=?',(p['id'],))
     if current: return {'status':'rejected','reason':'snapshot_exists'}
+    if p.get('requires_restore_ready'):
+        ready=row(con,'SELECT status,snapshot_id FROM restores WHERE id=?',(p['requires_restore_ready'],))
+        if not ready or ready['status']!='ready' or ready['snapshot_id']!=p.get('parent'):
+            return {'status':'rejected','reason':'restore_not_ready'}
     parent=p.get('parent')
     if parent:
         chain,error=ancestors(con,parent)

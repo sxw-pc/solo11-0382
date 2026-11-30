@@ -82,3 +82,11 @@ class WorkflowTests(unittest.TestCase):
         resumed=run(self.db,'delete',dict(event_id='resume',id='intent',version=1,snapshot_id='s0',at=20))
         self.assertIn('references_changed_on_resume',resumed['reasons'])
         with database(self.db) as con:self.assertEqual(row(con,'SELECT state FROM snapshots WHERE id="s0"')['state'],'active')
+    def test_restore_readiness_changes_new_snapshot_admission(self):
+        self.root_event()
+        candidate=dict(event_id='before',id='child',version=1,parent='s0',generation=1,
+                       checksum='h1',captured_at=11,requires_restore_ready='restore-job')
+        self.assertEqual(run(self.db,'snapshot',candidate)['reason'],'restore_not_ready')
+        run(self.db,'restore',dict(event_id='restore-event',id='restore-job',version=1,snapshot_id='s0',at=11))
+        candidate['event_id']='after'
+        self.assertEqual(run(self.db,'snapshot',candidate)['status'],'accepted')
