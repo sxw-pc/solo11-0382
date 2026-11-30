@@ -20,6 +20,15 @@ CREATE TABLE IF NOT EXISTS decisions(id INTEGER PRIMARY KEY, object_id TEXT NOT 
  surface TEXT NOT NULL, result TEXT NOT NULL, evidence TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS delete_intents(id TEXT PRIMARY KEY, snapshot_id TEXT NOT NULL,
  observed_refs INTEGER NOT NULL, status TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS physical_holds(id TEXT PRIMARY KEY, snapshot_id TEXT NOT NULL,
+ version INTEGER NOT NULL, state TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS physical_bindings(snapshot_id TEXT PRIMARY KEY, provider_path TEXT NOT NULL,
+ blob_id TEXT NOT NULL, source_blob_id TEXT NOT NULL, checksum TEXT NOT NULL,
+ effect_id TEXT, hold_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS physical_binding_history(id INTEGER PRIMARY KEY AUTOINCREMENT,
+ hold_id TEXT NOT NULL, snapshot_id TEXT NOT NULL, version INTEGER NOT NULL,
+ provider_path TEXT NOT NULL, source_blob_id TEXT NOT NULL, blob_id TEXT NOT NULL,
+ checksum TEXT NOT NULL, effect_id TEXT, reason TEXT NOT NULL);
 """
 
 @contextmanager

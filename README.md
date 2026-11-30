@@ -23,6 +23,52 @@ python -m unittest discover -s tests -v
 
 snapshot_chain.provider provides a separate SQLite-backed Provider with real immutable blob bytes, copy effects, deletion jobs, advisory cancellation requests, terminal worker receipts, and live reads. A delete job always names one immutable blob identity. A cancelled terminal job never executes later, but a mere cancel_requested flag is not a terminal cancellation. Provider effects commit independently of controller database transactions. bind_snapshot can register a logical snapshot checksum against current real bytes.
 
-These are low-level operations, not a physical-hold controller. Existing hold/policy/delete commands retain their original logical metadata contract; they do not claim to cancel physical work or protect provider bytes. No cross-database freeze admission, copy handoff, protected-child admission, or reference orchestration is implemented. Tests use independent temporary controller/provider files and deliberately exercise native interleavings without supplying a freeze coordinator.
+These are low-level operations, not a physical-hold controller. Existing hold/policy/delete commands retain their original logical metadata contract; they do not claim to cancel physical work or protect provider bytes. Tests use independent temporary controller/provider files and deliberately exercise native interleavings without supplying a freeze coordinator.
 
 Run python -B -m unittest discover -s tests -v to validate both the original workflows and these primitives. No provider database, payload export, execution log or reference solution is stored in this source tree.
+
+## Physical freeze admission (physical-hold / physical-read / physical-delete)
+
+A logical `hold` row only records metadata. The physical contract makes "protected"
+mean that the bytes covered along the snapshot ancestry really exist in a readable
+blob that no still-executable provider delete job can hit.
+
+- `physical-hold` with `action=prepare` registers the freeze as a **pending intent**
+  and returns `pending`; it never reports protection at preparation time. Pending and
+  accepted intents both block new deletion authorizations — the ordinary logical
+  `delete` entry point includes them in its blockers, so callers that only know the
+  legacy mode cannot bypass a freeze in flight.
+- `action=continue` drives admission against the real provider, per covered node.
+  Two fulfillment routes are supported, both preserving the same snapshot content:
+  wait until every old delete job has a terminal `cancelled` receipt and keep the
+  original blob identity, or `copy` to a fresh independent identity first so a later
+  `applied` deletion of the old blob cannot touch the promised copy. Missing
+  mappings, unreadable bytes, checksum mismatches or non-terminal cancellation leave
+  the hold `pending`; a gap is never counted as protected.
+- `action=query` re-reads the current provider state of every bound blob; the result
+  reflects real readability and live prepared jobs, not a stored certificate.
+- `physical-read` follows the actual protection binding and returns the real bytes
+  (base64). If the bound bytes are gone or corrupted the read is rejected.
+- `physical-delete` is the single gated entry point for physical deletion: it passes
+  the same freeze/policy/reference/descendant checks as a logical delete, and only
+  then hands the provider one fixed-blob `prepare_delete` job. The provider never
+  reads the controller's holds table; deletes created directly by a provider
+  administrator without control-plane approval are outside this contract.
+
+Provider `copy`, cancellation and worker receipts remain independent durable actions
+in the provider's own database and are never folded into a rollbackable controller
+transaction. Restarts resume from real receipts: copy effects are idempotent by
+effect id (no duplicate object), applied deletions are not falsely undone, and both
+the original freeze version and every source-to-copy binding change are retained in
+`physical_binding_history`.
+
+New snapshots under an active or pending physical freeze are admitted only after
+registering an initial data binding whose current bytes are readable and that no
+executable old delete job can hit (waiting route or independent copy). The freeze
+still covers the new node through its original logical ancestry; verified fresh
+bindings keep the tree growing instead of locking it forever, and an unprotected
+descendant is never accepted first for an asynchronous repair afterwards.
+
+Pure logical mode is unchanged: snapshots, holds, policies and deletes without any
+physical binding keep their metadata-only behavior, and no real cloud storage is
+involved.
