@@ -141,6 +141,26 @@ class Provider:
                 "SELECT * FROM delete_jobs WHERE blob_id=? AND state='prepared' ORDER BY id", (blob_id,))]
 
 
+BINDINGS_SCHEMA = '''CREATE TABLE IF NOT EXISTS provider_bindings(snapshot_id TEXT PRIMARY KEY,
+  provider_path TEXT NOT NULL, blob_id TEXT NOT NULL, checksum TEXT NOT NULL)'''
+
+
+def bound_bytes(con, snapshot_id, expected_checksum):
+    """Read live bytes behind a snapshot binding and verify the digest."""
+    con.execute(BINDINGS_SCHEMA)
+    binding = con.execute('SELECT * FROM provider_bindings WHERE snapshot_id=?',
+                          (snapshot_id,)).fetchone()
+    if not binding:
+        return None, 'unbound'
+    try:
+        payload = Provider(binding['provider_path']).read(binding['blob_id'])
+    except ValueError:
+        return None, 'unavailable'
+    if checksum(payload) != expected_checksum:
+        return None, 'checksum_mismatch'
+    return payload, None
+
+
 def bind_snapshot(con, snapshot_id, provider_path, blob_id):
     """Register an initial data identity; this does not grant physical holds."""
     node = con.execute('SELECT checksum,state FROM snapshots WHERE id=?', (snapshot_id,)).fetchone()
@@ -149,8 +169,7 @@ def bind_snapshot(con, snapshot_id, provider_path, blob_id):
     payload = Provider(provider_path).read(blob_id)
     if checksum(payload) != node['checksum']:
         raise ValueError('snapshot binding checksum mismatch')
-    con.execute('''CREATE TABLE IF NOT EXISTS provider_bindings(snapshot_id TEXT PRIMARY KEY,
-      provider_path TEXT NOT NULL, blob_id TEXT NOT NULL, checksum TEXT NOT NULL)''')
+    con.execute(BINDINGS_SCHEMA)
     value = (snapshot_id, str(Path(provider_path).resolve()), blob_id, checksum(payload))
     old = con.execute('SELECT * FROM provider_bindings WHERE snapshot_id=?', (snapshot_id,)).fetchone()
     if old and tuple(old) != value:

@@ -1,4 +1,9 @@
 from .store import row,rows,decision
+from .provider import checksum,bound_bytes
+from . import stream
+
+TARGET_MIN=1
+TARGET_MAX=64
 
 def ancestors(con,snapshot_id):
     chain=[]; seen=set(); cursor=snapshot_id
@@ -48,3 +53,57 @@ def descendants(con,snapshot_id):
 def root_of(con,snapshot_id):
     chain,error=ancestors(con,snapshot_id)
     return (chain[-1]['id'] if chain and not error else None,error)
+
+_TARGET_ERRORS={'unbound':'snapshot_unbound','unavailable':'target_unavailable',
+                'checksum_mismatch':'binding_checksum_mismatch'}
+_PARENT_ERRORS={'unbound':'parent_unbound','unavailable':'parent_unavailable',
+                'checksum_mismatch':'parent_checksum_mismatch'}
+
+def _stream_export(con,p):
+    node=row(con,'SELECT * FROM snapshots WHERE id=?',(p.get('snapshot_id'),))
+    if not node or node['state']!='active': return {'status':'rejected','reason':'snapshot_unavailable'}
+    kind=p.get('kind')
+    if kind not in ('full','incremental'): return {'status':'rejected','reason':'unknown_kind'}
+    target,error=bound_bytes(con,node['id'],node['checksum'])
+    if error: return {'status':'rejected','reason':_TARGET_ERRORS[error]}
+    if not TARGET_MIN<=len(target)<=TARGET_MAX: return {'status':'rejected','reason':'unsupported_length'}
+    full_payload=stream.encode_full(target)
+    parent_id=node['parent']
+    parent_bytes=None; parent_error=None; incremental_payload=None
+    if parent_id:
+        parent_node=row(con,'SELECT * FROM snapshots WHERE id=?',(parent_id,))
+        if not parent_node:
+            parent_error='parent_missing'
+        else:
+            parent_bytes,error=bound_bytes(con,parent_id,parent_node['checksum'])
+            if error: parent_error=_PARENT_ERRORS[error]
+        if parent_bytes is not None:
+            incremental_payload=stream.encode_incremental(parent_bytes,target)
+    if kind=='incremental':
+        if not parent_id: return {'status':'rejected','reason':'root_has_no_parent'}
+        if parent_error: return {'status':'rejected','reason':parent_error}
+    payload=full_payload if kind=='full' else incremental_payload
+    descriptor={'kind':kind,'snapshot_id':node['id'],'captured_at':node['captured_at'],
+                'length':len(target),'checksum':checksum(target),
+                'parent':{'snapshot_id':parent_id,'checksum':checksum(parent_bytes)}
+                          if kind=='incremental' else None}
+    return {'status':'exported','kind':kind,
+            'packet':{'descriptor':descriptor,'payload':payload.hex()},
+            'payload_bytes':len(payload),
+            'full_payload_bytes':len(full_payload),
+            'incremental_payload_bytes':len(incremental_payload) if incremental_payload is not None else None}
+
+def stream_export(con,p):
+    """Export a self-contained packet from the snapshot's real binding.
+
+    The target bytes are read from the bound provider blob and verified
+    against the node digest; the incremental parent image is fixed to the
+    identity and digest named by the source node's parent. Reported sizes
+    measure truly emitted payload bytes only, so a smaller full image is
+    reported as smaller. Export never mutates lineage, holds or delete
+    permission on the source.
+    """
+    outcome=_stream_export(con,p)
+    decision(con,p.get('snapshot_id'),'快照字节流导出是否核对真实绑定 时裁定业务可执行资格',
+             outcome['status'],{k:v for k,v in outcome.items() if k!='packet'})
+    return outcome

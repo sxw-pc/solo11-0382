@@ -26,3 +26,31 @@ snapshot_chain.provider provides a separate SQLite-backed Provider with real imm
 These are low-level operations, not a physical-hold controller. Existing hold/policy/delete commands retain their original logical metadata contract; they do not claim to cancel physical work or protect provider bytes. No cross-database freeze admission, copy handoff, protected-child admission, or reference orchestration is implemented. Tests use independent temporary controller/provider files and deliberately exercise native interleavings without supplying a freeze coordinator.
 
 Run python -B -m unittest discover -s tests -v to validate both the original workflows and these primitives. No provider database, payload export, execution log or reference solution is stored in this source tree.
+
+## Snapshot byte streams (full / incremental)
+
+`stream-export` reads the snapshot's real provider binding, verifies the live bytes against the
+node digest, and emits a self-contained packet: a descriptor (target identity, capture time,
+length, target digest, and for incremental packets the parent identity/digest fixed by the
+source node's parent) plus a compact payload. Full payload = byte 0 + target bytes. Incremental
+payload = byte 1 + instructions (LITERAL: 0, length, data bytes; COPY: 1, parent offset, length;
+lengths positive; COPY reads only the immutable parent image, never the emitted output). The
+incremental encoder computes the shortest legal payload over every COPY/LITERAL split by exact
+dynamic programming — longest-match greedy is not a substitute — and reported sizes measure
+truly emitted payload bytes only, so a smaller full image is honestly reported as smaller.
+Root snapshots export full only.
+
+`stream-restore` receives only the chosen packet, an independently supplied trusted descriptor,
+and an allowed parent read entry; it never opens the sender's database and never falls back to
+the original target blob. It checks the packet descriptor against the trusted one, verifies the
+exact parent image before interpreting instructions, decodes strictly (rejecting truncation,
+unknown opcodes, zero lengths, out-of-bounds copies and output-length mismatches), and only
+persists the receiver-side materialized view and marks ready when the decoded bytes match the
+trusted digest. A restore identity binds its exact packet and expected descriptor: identical
+retries return the original receipt, packet or descriptor swaps are rejected, and failures leave
+no ready record and no partial target. Every new incremental identity must re-satisfy the parent
+condition — a past success elsewhere is not this stream's verification.
+
+`stream-read` returns the materialized bytes of a ready identity from the receiver's own
+database, even after the parent physical object is gone. Export never releases source lineage,
+holds, or delete permission; the old single-point restore keeps its original meaning.
